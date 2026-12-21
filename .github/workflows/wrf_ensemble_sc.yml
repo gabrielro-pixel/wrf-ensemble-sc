@@ -1,0 +1,51 @@
+name: WRF-Ensemble Santa Catarina (ICON + ECMWF)
+
+on:
+  schedule:
+    - cron: "0 11 * * *" # 08:00 BRT (após as rodadas diárias 00Z de ICON e ECMWF)
+    - cron: "0 23 * * *" # 20:00 BRT (atualização noturna)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "wrf-ensemble-sc-pages"
+  cancel-in-progress: false
+
+jobs:
+  build-ensemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar dependências (Python, ffmpeg, Cartopy)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libgeos-dev libproj-dev
+          python3 -m pip install --upgrade pip -q
+          pip install -q numpy scipy matplotlib cartopy requests Pillow
+
+      - name: Gerar mapas do Ensemble, MP4s e Comparador
+        run: python3 scripts/build_ensemble.py _site
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Carregar artefacto do site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

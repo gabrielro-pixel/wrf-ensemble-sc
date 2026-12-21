@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meteo Experimental • WRF-Ensemble SC</title>
+  <style>
+    :root {
+      --bg: #070c16;
+      --surface: #0f172a;
+      --surface-2: #162033;
+      --border: #243249;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --icon-col: #38bdf8;
+      --ecmwf-col: #fb923c;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #0d1729 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: rgba(7, 12, 22, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand-wrap { display: flex; align-items: center; gap: 10px; }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--icon-col), var(--ecmwf-col));
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+    }
+    .brand-title { font-size: 1.12rem; font-weight: 800; color: #fff; }
+    .brand-title span { color: var(--accent); font-weight: 700; }
+    .meta-badges { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; }
+    .badge {
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: #cbd5e1; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .badge strong { color: #fff; }
+    .container { max-width: 1380px; margin: 14px auto 28px; padding: 0 12px; }
+    .main-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .tab-btn {
+      background: var(--surface); color: #cbd5e1; border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 10px; cursor: pointer; font-size: 0.9rem; font-weight: 600;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: #fff; }
+    .tab-btn.active {
+      background: var(--accent-dark); border-color: var(--accent); color: #fff;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+    }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+    }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .pill {
+      background: var(--surface-2); color: #cbd5e1; border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+    }
+    .pill:hover { border-color: var(--accent); color: #fff; }
+    .pill.active { background: var(--accent); border-color: var(--accent); color: #031525; font-weight: 700; }
+    .info-banner {
+      background: rgba(2, 132, 199, 0.16); border: 1px solid var(--accent);
+      color: #e0f2fe; border-radius: 10px; padding: 12px 14px;
+      margin-bottom: 12px; font-size: 0.88rem; line-height: 1.45;
+    }
+    .stage {
+      background: #ffffff; border-radius: 10px; padding: 8px;
+      border: 1px solid var(--border); display: flex; align-items: center;
+      justify-content: center; min-height: 300px; overflow: hidden; margin-bottom: 12px;
+    }
+    .stage img, .stage video { max-width: 100%; height: auto; border-radius: 6px; display: block; }
+    .stage:fullscreen { padding: 16px; border-radius: 0; }
+    .stage:fullscreen img, .stage:fullscreen video { max-width: 100vw; max-height: 96vh; object-fit: contain; }
+    .sbs-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;
+    }
+    @media (max-width: 920px) { .sbs-grid { grid-template-columns: 1fr; } }
+    .sbs-card {
+      background: #0b1220; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .sbs-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px; font-size: 0.84rem; font-weight: 700; border-bottom: 1px solid var(--border);
+    }
+    .sbs-head.icon-h { color: var(--icon-col); }
+    .sbs-head.ecmwf-h { color: var(--ecmwf-col); }
+    .sbs-body { background: #ffffff; padding: 6px; display: flex; justify-content: center; }
+    .sbs-body img { max-width: 100%; height: auto; display: block; }
+    .bottom-dock {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px;
+    }
+    .slider-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .slider-bar input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--accent); cursor: pointer; }
+    .time-badge {
+      background: var(--surface); border: 1px solid var(--border); color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem;
+      font-weight: 700; padding: 5px 11px; border-radius: 7px; white-space: nowrap;
+      min-width: 185px; text-align: center;
+    }
+    .strip {
+      display: flex; gap: 4px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
+      scrollbar-width: thin; scrollbar-color: #334155 transparent;
+    }
+    .step-btn {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 8px; font-size: 0.74rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .step-btn:hover { border-color: var(--accent); color: #fff; }
+    .step-btn.active { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .btn, select.ctrl-select {
+      background: var(--surface-2); color: var(--text); border: 1px solid #334155;
+      border-radius: 8px; padding: 6px 11px; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover, select.ctrl-select:hover { border-color: var(--accent); color: #fff; }
+    .btn.primary { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
+    .btn.active-mode { background: #0ea5e9; border-color: #7dd3fc; color: #031525; font-weight: 700; }
+    .btn.dl { background: #14532d; border-color: #22c55e; color: #dcfce7; }
+    .btn.disabled { opacity: 0.45; pointer-events: none; }
+    .segmented { display: inline-flex; border: 1px solid #334155; border-radius: 8px; overflow: hidden; }
+    .segmented .btn { border: none; border-radius: 0; padding: 6px 10px; }
+    .segmented .btn + .btn { border-left: 1px solid #334155; }
+    .mg-legend {
+      display: flex; gap: 16px; justify-content: center; margin-bottom: 10px; font-size: 0.85rem; font-weight: 700;
+    }
+    .mg-card {
+      background: #0b1220; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin-bottom: 12px;
+    }
+    .mg-card h3 { margin: 0 0 8px 0; font-size: 0.9rem; color: #e2e8f0; }
+    .mg-card canvas { width: 100%; height: 220px; display: block; }
+    .hint { font-size: 0.78rem; color: var(--muted); text-align: center; margin-top: 9px; }
+    .disclaimer { font-size: 0.76rem; color: var(--muted); text-align: center; margin-top: 14px; opacity: 0.85; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand-wrap">
+        <span class="brand-dot"></span>
+        <div class="brand-title">Meteo Experimental <span>• WRF-Ensemble SC</span></div>
+      </div>
+      <div class="meta-badges">
+        <span class="badge" id="b-icon">ICON: --</span>
+        <span class="badge" id="b-ecmwf">ECMWF: --</span>
+        <span class="badge" id="b-upd">Atualizado: --</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="main-tabs">
+      <button class="tab-btn active" id="tab-btn-ens" onclick="openTab('ens', this)">Mapas do Ensemble</button>
+      <button class="tab-btn" id="tab-btn-sbs" onclick="openTab('sbs', this)">Lado a Lado (ICON × ECMWF)</button>
+      <button class="tab-btn" id="tab-btn-mg" onclick="openTab('mg', this)">Meteograma Comparativo</button>
+    </nav>
+
+    <!-- ABA 1: ENSEMBLE -->
+    <section id="tab-ens" class="panel">
+      <div id="ens-status" class="info-banner hidden"></div>
+      <div id="ens-content">
+        <div class="pill-row" id="ens-var-pills"></div>
+        <div class="stage" id="ens-stage">
+          <img id="ens-img" alt="Mapa Ensemble">
+          <video id="ens-video" class="hidden" controls loop muted playsinline preload="metadata"></video>
+        </div>
+        <div class="bottom-dock">
+          <div class="slider-bar">
+            <input type="range" id="ens-slider" min="0" max="0" value="0" oninput="onEnsSlide(this.value)">
+            <span class="time-badge" id="ens-time-label">--</span>
+          </div>
+          <div class="strip" id="ens-strip"></div>
+          <div class="toolbar">
+            <div class="tool-group">
+              <button class="btn" onclick="stepEns(-1)">◀ -1h</button>
+              <button class="btn primary" id="ens-play-btn" onclick="toggleEnsPlay()">▶ Play</button>
+              <button class="btn" onclick="stepEns(1)">+1h ▶</button>
+              <button class="btn" onclick="jumpEnsEnd()">⏭ Fim</button>
+              <select class="ctrl-select" id="speed-select" onchange="onSpeedChange(this.value)">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </div>
+            <div class="tool-group">
+              <div class="segmented">
+                <button class="btn active-mode" id="mode-png-btn" onclick="setEnsMode('png')">Quadros</button>
+                <button class="btn" id="mode-mp4-btn" onclick="setEnsMode('mp4')">MP4</button>
+              </div>
+              <a class="btn dl disabled" id="dl-mp4-btn">⬇ MP4</a>
+              <a class="btn" id="dl-png-btn">⬇ PNG</a>
+              <button class="btn" onclick="toggleFullscreen('ens-stage')">⛶</button>
+            </div>
+          </div>
+        </div>
+        <div class="hint">Atalhos: setas ◀ ▶ mudam o horário • Espaço inicia/pausa</div>
+      </div>
+    </section>
+
+    <!-- ABA 2: LADO A LADO -->
+    <section id="tab-sbs" class="panel hidden">
+      <div class="pill-row" id="sbs-var-pills"></div>
+      <div class="sbs-grid">
+        <div class="sbs-card">
+          <div class="sbs-head icon-h"><span id="sbs-icon-title">WRF-ICON</span><span id="sbs-icon-h">--</span></div>
+          <div class="sbs-body"><img id="sbs-icon-img" alt="WRF-ICON"></div>
+        </div>
+        <div class="sbs-card">
+          <div class="sbs-head ecmwf-h"><span id="sbs-ecmwf-title">WRF-ECMWF</span><span id="sbs-ecmwf-h">--</span></div>
+          <div class="sbs-body"><img id="sbs-ecmwf-img" alt="WRF-ECMWF"></div>
+        </div>
+      </div>
+      <div class="bottom-dock">
+        <div class="slider-bar">
+          <input type="range" id="sbs-slider" min="0" max="0" value="0" oninput="onSbsSlide(this.value)">
+          <span class="time-badge" id="sbs-time-label">--</span>
+        </div>
+        <div class="strip" id="sbs-strip"></div>
+        <div class="toolbar">
+          <div class="tool-group">
+            <button class="btn" onclick="stepSbs(-1)">◀ -1h</button>
+            <button class="btn primary" id="sbs-play-btn" onclick="toggleSbsPlay()">▶ Play</button>
+            <button class="btn" onclick="stepSbs(1)">+1h ▶</button>
+          </div>
+          <div class="tool-group">
+            <span style="font-size:0.78rem;color:var(--muted)">Sincronizados pelo mesmo horário válido UTC</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: METEOGRAMA COMPARATIVO -->
+    <section id="tab-mg" class="panel hidden">
+      <div class="pill-row" id="mg-city-pills"></div>
+      <div class="mg-legend">
+        <span style="color:var(--icon-col)">━━ WRF-ICON</span>
+        <span style="color:var(--ecmwf-col)">━━ WRF-ECMWF</span>
+      </div>
+      <div class="mg-card"><h3>Temperatura 2m (sólida) e Ponto de Orvalho (tracejada) [°C]</h3><canvas id="c-temp"></canvas></div>
+      <div class="mg-card"><h3>Chuva Horária [mm/h]</h3><canvas id="c-rain"></canvas></div>
+      <div class="mg-card"><h3>Vento 10m [km/h]</h3><canvas id="c-wind"></canvas></div>
+    </section>
+
+    <div class="disclaimer" id="meta-disclaimer"></div>
+  </main>
+
+  <script>
+    let META = null, MG = null;
+    let activeTab = "ens", ensMode = "png", playRate = 1, playTimer = null;
+    let ensVarId = "", ensIdx = 0, sbsVarId = "", sbsIdx = 0, curCity = "";
+    let cacheVer = "";
+    const ensImg = document.getElementById("ens-img");
+    const ensVid = document.getElementById("ens-video");
+
+    async function init() {
+      const bust = Date.now();
+      const [mRes, gRes] = await Promise.all([
+        fetch("metadata.json?t=" + bust),
+        fetch("meteograms_cmp.json?t=" + bust),
+      ]);
+      META = await mRes.json();
+      MG = await gRes.json();
+      cacheVer = encodeURIComponent(META.updated_brt || bust);
+
+      document.getElementById("b-icon").innerHTML = `ICON: <strong>${META.icon_cycle}</strong>`;
+      document.getElementById("b-ecmwf").innerHTML = `ECMWF: <strong>${META.ecmwf_cycle}</strong>`;
+      document.getElementById("b-upd").innerHTML = `Atualizado: <strong>${META.updated_brt}</strong>`;
+      document.getElementById("meta-disclaimer").textContent = META.disclaimer || "";
+      document.getElementById("sbs-icon-title").textContent = META.icon_model || "WRF-ICON";
+      document.getElementById("sbs-ecmwf-title").textContent = META.ecmwf_model || "WRF-ECMWF";
+
+      if (META.status_msg) {
+        const st = document.getElementById("ens-status");
+        st.textContent = META.status_msg;
+        st.classList.remove("hidden");
+      }
+
+      if (META.has_ensemble_maps && META.steps.length) {
+        ensVarId = META.variables[0].id;
+        buildEnsUI();
+        renderEns();
+      } else {
+        document.getElementById("ens-content").classList.add("hidden");
+      }
+
+      if (META.side_by_side && META.side_by_side.steps.length) {
+        sbsVarId = META.side_by_side.variables[0].id;
+        buildSbsUI();
+        renderSbs();
+      }
+
+      if (META.cities && META.cities.length) {
+        curCity = META.cities[0].id;
+        buildMgUI();
+      }
+
+      if (!META.has_ensemble_maps && META.side_by_side && META.side_by_side.steps.length) {
+        openTab("sbs", document.getElementById("tab-btn-sbs"));
+      }
+    }
+
+    function buildEnsUI() {
+      const vp = document.getElementById("ens-var-pills");
+      vp.innerHTML = "";
+      META.variables.forEach(v => {
+        const b = document.createElement("button");
+        b.className = "pill" + (v.id === ensVarId ? " active" : "");
+        b.dataset.id = v.id;
+        b.textContent = v.name;
+        b.onclick = () => { ensVarId = v.id; document.querySelectorAll("#ens-var-pills .pill").forEach(x => x.classList.toggle("active", x.dataset.id === ensVarId)); renderEns(); };
+        vp.appendChild(b);
+      });
+      const sl = document.getElementById("ens-slider");
+      sl.max = Math.max(META.steps.length - 1, 0);
+      const strip = document.getElementById("ens-strip");
+      strip.innerHTML = "";
+      META.steps.forEach((st, i) => {
+        const b = document.createElement("button");
+        b.className = "step-btn";
+        b.textContent = st.brt.replace(" BRT", "");
+        b.onclick = () => { if (ensMode === "mp4") setEnsMode("png", true); ensIdx = i; renderEns(); };
+        strip.appendChild(b);
+      });
+    }
+
+    function getEnsVar() { return META.variables.find(v => v.id === ensVarId) || META.variables[0]; }
+
+    function setEnsMode(m, skip) {
+      const v = getEnsVar();
+      if (m === "mp4" && (!v || !v.mp4)) return;
+      stopPlay();
+      ensMode = m;
+      if (m === "png") ensVid.pause();
+      if (!skip) renderEns();
+    }
+
+    function renderEns() {
+      if (!META.has_ensemble_maps || !META.steps.length) return;
+      const v = getEnsVar(), st = META.steps[ensIdx];
+      document.getElementById("ens-slider").value = ensIdx;
+      const hasMp4 = Boolean(v && v.mp4);
+      document.getElementById("mode-png-btn").classList.toggle("active-mode", ensMode === "png");
+      document.getElementById("mode-mp4-btn").classList.toggle("active-mode", ensMode === "mp4" && hasMp4);
+      document.getElementById("mode-mp4-btn").classList.toggle("disabled", !hasMp4);
+
+      const dlMp4 = document.getElementById("dl-mp4-btn");
+      if (hasMp4) { dlMp4.href = `${v.mp4}?v=${cacheVer}`; dlMp4.setAttribute("download", `ensemble_${v.id}.mp4`); dlMp4.classList.remove("disabled"); }
+      else { dlMp4.removeAttribute("href"); dlMp4.classList.add("disabled"); }
+
+      const dlPng = document.getElementById("dl-png-btn");
+      dlPng.href = `maps/${v.id}/${st.code}.png?v=${cacheVer}`;
+      dlPng.setAttribute("download", `ensemble_${v.id}_${st.code}.png`);
+
+      const strip = document.getElementById("ens-strip");
+      strip.querySelectorAll(".step-btn").forEach((b, i) => {
+        const act = (ensMode === "png" && i === ensIdx);
+        b.classList.toggle("active", act);
+        if (act) strip.scrollLeft = Math.max(0, b.offsetLeft - strip.clientWidth / 2 + b.clientWidth / 2);
+      });
+
+      if (ensMode === "mp4" && hasMp4) {
+        const url = `${v.mp4}?v=${cacheVer}`;
+        ensImg.classList.add("hidden");
+        ensVid.classList.remove("hidden");
+        if (ensVid.dataset.src !== url) { ensVid.dataset.src = url; ensVid.src = url; ensVid.load(); }
+        ensVid.playbackRate = playRate;
+        ensVid.play().catch(() => {});
+        document.getElementById("ens-time-label").textContent = `MP4 • ${META.steps.length}h`;
+      } else {
+        ensVid.pause();
+        ensVid.classList.add("hidden");
+        ensImg.classList.remove("hidden");
+        ensImg.src = `maps/${v.id}/${st.code}.png?v=${cacheVer}`;
+        document.getElementById("ens-time-label").textContent = st.brt;
+      }
+      syncPlayBtns();
+    }
+
+    function onEnsSlide(val) { if (ensMode === "mp4") setEnsMode("png", true); ensIdx = parseInt(val, 10); renderEns(); }
+    function stepEns(d) { if (!META.steps.length) return; if (ensMode === "mp4") setEnsMode("png", true); ensIdx = (ensIdx + d + META.steps.length) % META.steps.length; renderEns(); }
+    function jumpEnsEnd() { stopPlay(); if (ensMode === "mp4") setEnsMode("png", true); ensIdx = META.steps.length - 1; renderEns(); }
+
+    function buildSbsUI() {
+      const sbs = META.side_by_side;
+      const vp = document.getElementById("sbs-var-pills");
+      vp.innerHTML = "";
+      sbs.variables.forEach(v => {
+        const b = document.createElement("button");
+        b.className = "pill" + (v.id === sbsVarId ? " active" : "");
+        b.dataset.id = v.id;
+        b.textContent = v.name;
+        b.onclick = () => { sbsVarId = v.id; document.querySelectorAll("#sbs-var-pills .pill").forEach(x => x.classList.toggle("active", x.dataset.id === sbsVarId)); renderSbs(); };
+        vp.appendChild(b);
+      });
+      document.getElementById("sbs-slider").max = Math.max(sbs.steps.length - 1, 0);
+      const strip = document.getElementById("sbs-strip");
+      strip.innerHTML = "";
+      sbs.steps.forEach((st, i) => {
+        const b = document.createElement("button");
+        b.className = "step-btn";
+        b.textContent = st.brt.replace(" BRT", "");
+        b.onclick = () => { sbsIdx = i; renderSbs(); };
+        strip.appendChild(b);
+      });
+    }
+
+    function renderSbs() {
+      const sbs = META.side_by_side;
+      if (!sbs || !sbs.steps.length) return;
+      const st = sbs.steps[sbsIdx];
+      document.getElementById("sbs-slider").value = sbsIdx;
+      document.getElementById("sbs-time-label").textContent = st.brt;
+      document.getElementById("sbs-icon-h").textContent = st.icon_h;
+      document.getElementById("sbs-ecmwf-h").textContent = st.ecmwf_h;
+      const vi = encodeURIComponent(sbs.icon_tag || cacheVer);
+      const ve = encodeURIComponent(sbs.ecmwf_tag || cacheVer);
+      document.getElementById("sbs-icon-img").src = `${sbs.icon_base}/maps/${sbsVarId}/${st.icon_code}.png?v=${vi}`;
+      document.getElementById("sbs-ecmwf-img").src = `${sbs.ecmwf_base}/maps/${sbsVarId}/${st.ecmwf_code}.png?v=${ve}`;
+
+      const strip = document.getElementById("sbs-strip");
+      strip.querySelectorAll(".step-btn").forEach((b, i) => {
+        const act = (i === sbsIdx);
+        b.classList.toggle("active", act);
+        if (act) strip.scrollLeft = Math.max(0, b.offsetLeft - strip.clientWidth / 2 + b.clientWidth / 2);
+      });
+    }
+
+    function onSbsSlide(val) { sbsIdx = parseInt(val, 10); renderSbs(); }
+    function stepSbs(d) { const n = META.side_by_side.steps.length; if (!n) return; sbsIdx = (sbsIdx + d + n) % n; renderSbs(); }
+
+    function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } syncPlayBtns(); }
+    function syncPlayBtns() {
+      document.getElementById("ens-play-btn").textContent = (activeTab === "ens" && (playTimer || (ensMode === "mp4" && !ensVid.paused))) ? "⏸ Pausa" : "▶ Play";
+      document.getElementById("sbs-play-btn").textContent = (activeTab === "sbs" && playTimer) ? "⏸ Pausa" : "▶ Play";
+    }
+    function toggleEnsPlay() {
+      if (ensMode === "mp4") { ensVid.paused ? ensVid.play().catch(()=>{}) : ensVid.pause(); syncPlayBtns(); return; }
+      if (playTimer) stopPlay();
+      else { playTimer = setInterval(() => stepEns(1), Math.round(550 / playRate)); syncPlayBtns(); }
+    }
+    function toggleSbsPlay() {
+      if (playTimer) stopPlay();
+      else { playTimer = setInterval(() => stepSbs(1), Math.round(700 / playRate)); syncPlayBtns(); }
+    }
+    function onSpeedChange(val) { playRate = parseFloat(val) || 1; ensVid.playbackRate = playRate; }
+    function toggleFullscreen(id) {
+      const el = document.getElementById(id);
+      if (document.fullscreenElement === el) document.exitFullscreen?.(); else el.requestFullscreen?.();
+    }
+
+    function buildMgUI() {
+      const wrap = document.getElementById("mg-city-pills");
+      wrap.innerHTML = "";
+      META.cities.forEach(c => {
+        const b = document.createElement("button");
+        b.className = "pill" + (c.id === curCity ? " active" : "");
+        b.dataset.id = c.id;
+        b.textContent = c.name;
+        b.onclick = () => {
+          curCity = c.id;
+          document.querySelectorAll("#mg-city-pills .pill").forEach(x => x.classList.toggle("active", x.dataset.id === curCity));
+          drawMeteograms();
+        };
+        wrap.appendChild(b);
+      });
+    }
+
+    function drawChart(canvasId, times, series, isBars) {
+      const cv = document.getElementById(canvasId);
+      const dpr = window.devicePixelRatio || 1;
+      const W = cv.clientWidth || 800, H = 220;
+      cv.width = W * dpr; cv.height = H * dpr;
+      const ctx = cv.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const pad = { l: 42, r: 16, t: 14, b: 34 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      const vals = series.flatMap(s => s.data).filter(v => v !== null && v !== undefined && !isNaN(v));
+      let vmin = isBars ? 0 : (vals.length ? Math.floor(Math.min(...vals) - 2) : 0);
+      let vmax = vals.length ? Math.ceil(Math.max(...vals) + (isBars ? 1 : 2)) : 10;
+      if (vmax <= vmin) vmax = vmin + 5;
+
+      ctx.strokeStyle = "#1e293b"; ctx.fillStyle = "#94a3b8"; ctx.font = "11px system-ui";
+      for (let g = 0; g <= 4; g++) {
+        const y = pad.t + ch - (g / 4) * ch;
+        const val = vmin + (g / 4) * (vmax - vmin);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        ctx.fillText(val.toFixed(0), 6, y + 4);
+      }
+
+      const n = Math.max(times.length, 1);
+      const xOf = i => pad.l + (n === 1 ? cw / 2 : (i / (n - 1)) * cw);
+      const yOf = v => pad.t + ch - ((v - vmin) / (vmax - vmin)) * ch;
+
+      const stepLbl = Math.max(1, Math.ceil(n / 10));
+      times.forEach((t, i) => {
+        if (i % stepLbl === 0 || i === n - 1) {
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillText(t, Math.max(pad.l, xOf(i) - 24), H - 10);
+        }
+      });
+
+      if (isBars) {
+        const bw = Math.max(3, Math.min(14, (cw / n) * 0.38));
+        series.forEach((s, si) => {
+          ctx.fillStyle = s.color;
+          s.data.forEach((v, i) => {
+            if (v === null || v <= 0) return;
+            const x = xOf(i) + (si === 0 ? -bw : 1);
+            const y = yOf(v);
+            ctx.fillRect(x, y, bw, pad.t + ch - y);
+          });
+        });
+      } else {
+        series.forEach(s => {
+          ctx.strokeStyle = s.color; ctx.lineWidth = s.dashed ? 1.7 : 2.4;
+          ctx.setLineDash(s.dashed ? [5, 4] : []);
+          ctx.beginPath();
+          let started = false;
+          s.data.forEach((v, i) => {
+            if (v === null || v === undefined) { started = false; return; }
+            const x = xOf(i), y = yOf(v);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+        });
+      }
+    }
+
+    function drawMeteograms() {
+      if (!MG || !curCity || !MG[curCity]) return;
+      const d = MG[curCity];
+      drawChart("c-temp", d.times, [
+        { data: d.icon.t2, color: "#38bdf8", dashed: false },
+        { data: d.icon.td2, color: "#38bdf8", dashed: true },
+        { data: d.ecmwf.t2, color: "#fb923c", dashed: false },
+        { data: d.ecmwf.td2, color: "#fb923c", dashed: true },
+      ], false);
+      drawChart("c-rain", d.times, [
+        { data: d.icon.rain1h, color: "#38bdf8" },
+        { data: d.ecmwf.rain1h, color: "#fb923c" },
+      ], true);
+      drawChart("c-wind", d.times, [
+        { data: d.icon.wind, color: "#38bdf8", dashed: false },
+        { data: d.ecmwf.wind, color: "#fb923c", dashed: false },
+      ], false);
+    }
+
+    function openTab(name, btn) {
+      stopPlay();
+      if (name !== "ens") ensVid.pause();
+      activeTab = name;
+      ["ens", "sbs", "mg"].forEach(t => document.getElementById("tab-" + t).classList.toggle("hidden", t !== name));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (name === "mg") requestAnimationFrame(drawMeteograms);
+      syncPlayBtns();
+    }
+
+    window.addEventListener("resize", () => { if (activeTab === "mg") drawMeteograms(); });
+    document.addEventListener("keydown", e => {
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      if (["SELECT", "INPUT", "TEXTAREA"].includes(tag)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); activeTab === "ens" ? stepEns(1) : activeTab === "sbs" ? stepSbs(1) : null; }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); activeTab === "ens" ? stepEns(-1) : activeTab === "sbs" ? stepSbs(-1) : null; }
+      else if (e.key === " ") { e.preventDefault(); activeTab === "ens" ? toggleEnsPlay() : activeTab === "sbs" ? toggleSbsPlay() : null; }
+    });
+
+    init();
+  </script>
+</body>
+</html>
