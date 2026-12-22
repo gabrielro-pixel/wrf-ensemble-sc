@@ -116,6 +116,61 @@ DIFF_CMAP.set_under("#172554")
 DIFF_CMAP.set_over("#450a0a")
 DIFF_NORM = BoundaryNorm(DIFF_TICKS, len(DIFF_COLORS))
 
+
+# === Paleta Severa Profissional (cinza -> ciano -> verde -> amarelo -> laranja -> vermelho -> vinho -> roxo -> magenta -> rosa -> branco) ===
+def _build_severe_scale(ticks, sub=8):
+    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
+    stops = [
+        (0.00, "#cccccc"),
+        (0.07, "#828282"),
+        (0.11, "#626e75"),
+        (0.14, "#00d4ff"),
+        (0.18, "#00d98b"),
+        (0.23, "#30e61c"),
+        (0.30, "#f5f500"),
+        (0.38, "#ff9900"),
+        (0.47, "#e60000"),
+        (0.56, "#8c0000"),
+        (0.64, "#4f000e"),
+        (0.73, "#6e008f"),
+        (0.82, "#b800e6"),
+        (0.90, "#ff3df5"),
+        (0.96, "#ffadff"),
+        (1.00, "#ffffff"),
+    ]
+    base = LinearSegmentedColormap.from_list("severe_pro", stops, N=512)
+    n_seg = len(ticks) - 1
+    levels, colors = [], []
+    for i in range(n_seg):
+        a0, a1 = float(ticks[i]), float(ticks[i + 1])
+        for j in range(sub):
+            levels.append(a0 + (a1 - a0) * (j / sub))
+            pos = (i + (j + 0.5) / sub) / n_seg
+            colors.append(base(pos))
+    levels.append(float(ticks[-1]))
+    cmap = ListedColormap(colors)
+    cmap.set_over("#ffffff")
+    cmap.set_under("#cccccc")
+    norm = BoundaryNorm(levels, len(colors))
+    return levels, cmap, norm
+
+
+SCP_PRO_TICKS = [0.1, 0.5, 1, 2, 4, 6, 8, 12, 16, 20, 26, 32]
+SCP_PRO_LVLS, SCP_PRO_CMAP, SCP_PRO_NORM = _build_severe_scale(SCP_PRO_TICKS, sub=8)
+
+STP_PRO_TICKS = [0.1, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 10, 14]
+STP_PRO_LVLS, STP_PRO_CMAP, STP_PRO_NORM = _build_severe_scale(STP_PRO_TICKS, sub=8)
+
+UH_PRO_TICKS = [10, 20, 30, 45, 60, 80, 100, 130, 160, 200, 250, 320]
+UH_PRO_LVLS, UH_PRO_CMAP, UH_PRO_NORM = _build_severe_scale(UH_PRO_TICKS, sub=8)
+
+CAPE_PRO_TICKS = [250, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 3500, 4250, 5000]
+CAPE_PRO_LVLS, CAPE_PRO_CMAP, CAPE_PRO_NORM = _build_severe_scale(CAPE_PRO_TICKS, sub=8)
+
+UP_PRO_TICKS = [0.5, 1, 2, 4, 6, 8, 12, 16, 20, 25, 32, 40]
+UP_PRO_LVLS, UP_PRO_CMAP, UP_PRO_NORM = _build_severe_scale(UP_PRO_TICKS, sub=8)
+
+
 _GEOMS_CACHE = {}
 
 
@@ -376,8 +431,8 @@ def render_hour_task(args):
     cape_m = 0.5 * (capei + capee)
     render_sigma_map(
         "mlcape_mean", idx, out_dir, sub_left, dt_utc, dt_brt, lons, lats,
-        lambda ax: ax.contourf(lons, lats, cape_m, levels=CAPE_LVLS, cmap=CAPE_CMAP, norm=CAPE_NORM, extend="max", transform=ccrs.PlateCarree(), zorder=3.0) if np.nanmax(cape_m) >= CAPE_TICKS[0] else None,
-        CAPE_CMAP, CAPE_NORM, CAPE_TICKS,
+        lambda ax: ax.contourf(lons, lats, cape_m, levels=CAPE_PRO_LVLS, cmap=CAPE_PRO_CMAP, norm=CAPE_PRO_NORM, extend="max", transform=ccrs.PlateCarree(), zorder=3.0) if np.nanmax(cape_m) >= CAPE_PRO_TICKS[0] else None,
+        CAPE_PRO_CMAP, CAPE_PRO_NORM, CAPE_PRO_TICKS,
         "MLCAPE Médio 100 hPa [J/kg] e Vento Médio 10m",
         f"{float(np.nanmin(cape_m)):.0f}", f"{float(np.nanmax(cape_m)):.0f}",
         u_kmh=u_m, v_kmh=v_m, step_barbs=step_barbs,
@@ -399,17 +454,15 @@ def render_hour_task(args):
 
     # 9-11) Swaths Conjuntos (UH, SCP, STP)
     sw_specs = [
-        ("uh_swath", uh_sw, [15, 25, 40, 60, 80, 100, 150, 200, 300], "plasma_r", "Swath Conjunto |UH| Máx. Acumulada [m²/s²]", ".0f"),
-        ("scp_swath", scp_sw, [0.5, 1, 2, 4, 6, 8, 10, 14, 18, 24], "inferno_r", "Swath Conjunto SCP Máx. Acumulado [HS]", ".1f"),
-        ("stp_swath", stp_sw, [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 10], "magma_r", "Swath Conjunto STP Máx. Acumulado [HS]", ".2f"),
+        ("uh_swath", uh_sw, UH_PRO_TICKS, UH_PRO_LVLS, UH_PRO_CMAP, UH_PRO_NORM, "Swath Conjunto |UH| Máx. Acumulada [m²/s²]", ".0f"),
+        ("scp_swath", scp_sw, SCP_PRO_TICKS, SCP_PRO_LVLS, SCP_PRO_CMAP, SCP_PRO_NORM, "Swath Conjunto SCP Máx. Acumulado [HS]", ".1f"),
+        ("stp_swath", stp_sw, STP_PRO_TICKS, STP_PRO_LVLS, STP_PRO_CMAP, STP_PRO_NORM, "Swath Conjunto STP Máx. Acumulado [HS]", ".2f"),
     ]
-    for vid, arr, lv, cname, hdr, fmts in sw_specs:
-        cm = plt.get_cmap(cname)
-        nm = BoundaryNorm(lv, cm.N)
+    for vid, arr, ticks, lv, cm, nm, hdr, fmts in sw_specs:
         render_sigma_map(
             vid, idx, out_dir, sub_left, dt_utc, dt_brt, lons, lats,
-            lambda ax, _a=arr, _l=lv, _c=cm, _n=nm: ax.contourf(lons, lats, _a, levels=_l, cmap=_c, norm=_n, extend="max", transform=ccrs.PlateCarree(), zorder=3.0) if np.nanmax(_a) >= _l[0] else None,
-            cm, nm, lv, hdr, f"{float(np.nanmin(arr)):{fmts}}", f"{float(np.nanmax(arr)):{fmts}}",
+            lambda ax, _a=arr, _t0=ticks[0], _l=lv, _c=cm, _n=nm: ax.contourf(lons, lats, _a, levels=_l, cmap=_c, norm=_n, extend="max", transform=ccrs.PlateCarree(), zorder=3.0) if np.nanmax(_a) >= _t0 else None,
+            cm, nm, ticks, hdr, f"{float(np.nanmin(arr)):{fmts}}", f"{float(np.nanmax(arr)):{fmts}}",
         )
 
     return idx
