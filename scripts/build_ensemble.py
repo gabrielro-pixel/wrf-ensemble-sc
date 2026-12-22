@@ -20,11 +20,12 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 import numpy as np
 from PIL import Image
 import requests
-from scipy.ndimage import maximum_filter
+from scipy.ndimage import gaussian_filter, maximum_filter, zoom
 from scipy.spatial import cKDTree
 
 ICON_BASE = os.environ.get("ICON_BASE", "https://gabrielro-pixel.github.io/wrf-sc").rstrip("/")
 ECMWF_BASE = os.environ.get("ECMWF_BASE", "https://gabrielro-pixel.github.io/wrf-ecmwf-sc").rstrip("/")
+CONS_RADIUS_KM = float(os.environ.get("CONS_RADIUS_KM", "8.0"))
 
 BRAND_TITLE = "Meteo Experimental • WRF-Ensemble SC"
 BRAND_WATERMARK = "meteo-experimental • WRF-ENSEMBLE (ICON + ECMWF)"
@@ -340,22 +341,42 @@ def render_hour_task(args):
     dt_brt = dt_utc - timedelta(hours=3)
     step_barbs = max(6, lons.shape[1] // 26)
 
-    # 1) Consenso Convectivo (vizinhança ~12 km)
-    ri_nb = maximum_filter(ri, size=win_nb)
-    re_nb = maximum_filter(re, size=win_nb)
-    cons_dbz = np.minimum(ri_nb, re_nb)
-    single_only = ((np.maximum(ri, re) >= 30.0) & (cons_dbz < 20.0)).astype(float)
+    # 1) Consenso Convectivo suavizado (sem blocos quadrados)
+    r_px = max(1, win_nb // 2)
+    yy, xx = np.ogrid[-r_px:r_px + 1, -r_px:r_px + 1]
+    disk = (xx * xx + yy * yy) <= (r_px * r_px)
+
+    ri_c = np.clip(np.nan_to_num(ri, nan=0.0), 0.0, 85.0)
+    re_c = np.clip(np.nan_to_num(re, nan=0.0), 0.0, 85.0)
+
+    ri_nb = maximum_filter(ri_c, footprint=disk)
+    re_nb = maximum_filter(re_c, footprint=disk)
+    cap_raw = np.minimum(ri_nb, re_nb)
+    cap_soft = gaussian_filter(cap_raw, sigma=0.75)
+
+    cell_core = gaussian_filter(np.maximum(ri_c, re_c), sigma=0.85)
+    w_agree = np.clip((cap_soft - 8.0) / 12.0, 0.0, 1.0)
+    cons_dbz = gaussian_filter(np.minimum(cell_core, cap_soft) * w_agree, sigma=0.65)
+
+    single_raw = ((np.maximum(ri_c, re_c) >= 30.0) & (cap_raw < 18.0)).astype(float)
+    single_field = gaussian_filter(single_raw, sigma=0.6)
+
+    lons_z = zoom(lons, 2, order=1)
+    lats_z = zoom(lats, 2, order=1)
+    cons_z = np.clip(zoom(cons_dbz, 2, order=1), 0.0, 85.0)
+    single_z = zoom(single_field, 2, order=1)
 
     def p_cons(ax):
-        if np.nanmax(cons_dbz) >= 15.0:
-            ax.contourf(lons, lats, cons_dbz, levels=SIGMA_DBZ_LVLS, cmap=SIGMA_DBZ_CMAP, norm=SIGMA_DBZ_NORM, extend="max", transform=ccrs.PlateCarree(), zorder=3.0)
-        if np.nanmax(single_only) > 0.5:
-            ax.contour(lons, lats, single_only, levels=[0.5], colors="#475569", linewidths=1.0, linestyles="--", transform=ccrs.PlateCarree(), zorder=4.2)
+        if np.nanmax(cons_z) >= 12.0:
+            ax.contourf(lons_z, lats_z, cons_z, levels=SIGMA_DBZ_LVLS, cmap=SIGMA_DBZ_CMAP, norm=SIGMA_DBZ_NORM, extend="max", transform=ccrs.PlateCarree(), zorder=3.0)
+        if np.nanmax(single_z) >= 0.35:
+            ax.contour(lons_z, lats_z, single_z, levels=[0.35], colors="#475569", linewidths=1.0, linestyles="--", transform=ccrs.PlateCarree(), zorder=4.2)
 
+    sub_cons = f"{sub_left.replace(' em comum', '')} • Tracejado = só 1 modelo"
     render_sigma_map(
-        "consenso_dbz", idx, out_dir, sub_left, dt_utc, dt_brt, lons, lats, p_cons,
+        "consenso_dbz", idx, out_dir, sub_cons, dt_utc, dt_brt, lons, lats, p_cons,
         SIGMA_DBZ_CMAP, SIGMA_DBZ_NORM, SIGMA_DBZ_TICKS,
-        "Consenso Convectivo (ICON ∩ ECMWF ~12 km) [dBZ] • Tracejado = só 1 modelo",
+        f"Consenso Convectivo [dBZ] (±{int(round(CONS_RADIUS_KM))} km)",
         f"{max(float(np.nanmin(cons_dbz)), 0.0):.1f}", f"{float(np.nanmax(cons_dbz)):.1f}",
         u_kmh=u_m, v_kmh=v_m, step_barbs=step_barbs,
     )
@@ -713,7 +734,7 @@ def main():
                 list(feat.geometries())
 
             dx_km = abs(float(np.nanmedian(np.diff(lons, axis=1)))) * 111.0 * np.cos(np.deg2rad(-27.5))
-            win_nb = max(3, int(round(24.0 / max(dx_km, 1.0))) | 1)
+            win_nb = 2 * max(1, int(round(CONS_RADIUS_KM / max(dx_km, 1.0)))) + 1
             sub_left = f"ICON {str(npz_i['res_label'])} + ECMWF {str(npz_e['res_label'])} • {len(common_t)}h em comum"
 
             uh_run = np.zeros(lats.shape, dtype=np.float32)
